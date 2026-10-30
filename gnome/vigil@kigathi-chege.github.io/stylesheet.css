@@ -78,3 +78,11 @@
 .wf-desk-icon { icon-size: 16px; padding-right: 2px; }
 .wf-value { font-feature-settings: "tnum"; }
 .wf-card .wf-verse-text { font-size: 1.05em; }
+
+/* Explain dialog (Labs) */
+.wf-explain { width: 720px; }
+.wf-explain-title { font-weight: bold; font-size: 1.2em; padding-bottom: 6px; }
+.wf-explain-intro { color: #ccc; padding-bottom: 8px; }
+.wf-explain-question { margin-bottom: 8px; }
+.wf-explain-scroll { max-height: 420px; min-height: 200px; }
+.wf-explain-body { font-family: monospace; font-size: 0.85em; }

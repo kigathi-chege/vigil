@@ -582,7 +582,7 @@ if (!command) {
     imports.system.exit(2);
 }
 const loop = new GLib.MainLoop(null, false);
-command(args).catch(e => {
+Promise.resolve().then(() => command(args)).catch(e => {
     err(e.message ?? String(e));
     if (GLib.getenv('VIGIL_DEBUG'))
         printerr(e.stack);
