@@ -15,7 +15,9 @@ export function loadSettings() {
         const source = Gio.SettingsSchemaSource.new_from_directory(SCHEMA_DIR,
             Gio.SettingsSchemaSource.get_default(), false);
         const schema = source.lookup(SCHEMA_ID, false);
-        if (schema)
+        // A schema compiled by an older version would be missing keys: use the XML defaults instead.
+        const wanted = [...(readText(`${SCHEMA_DIR}/${SCHEMA_ID}.gschema.xml`) ?? '').matchAll(/<key name="([^"]+)"/g)].map(m => m[1]);
+        if (schema && wanted.every(k => schema.has_key(k)))
             return new Gio.Settings({settings_schema: schema});
     } catch {}
     return new DefaultSettings(readText(`${SCHEMA_DIR}/${SCHEMA_ID}.gschema.xml`) ?? '');

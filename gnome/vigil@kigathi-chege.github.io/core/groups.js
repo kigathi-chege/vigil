@@ -34,11 +34,16 @@ export class GroupSampler {
         this._labels = new Map();
     }
 
+    // Two samples a moment apart would make CPU% mostly noise: within a second of the last one,
+    // the previous result is returned as it was (the same array, so callers can tell).
     sample() {
         const t = now();
         const dt = t - this._time;
+        if (this._last && dt < 1)
+            return this._last;
         const groups = this.cgroupV2 ? this._fromCgroups(t, dt) : this._fromProcesses(dt);
         this._time = t;
+        this._last = groups;
         return groups;
     }
 

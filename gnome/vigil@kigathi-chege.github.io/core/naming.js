@@ -26,7 +26,7 @@ export const KIND_ICONS = {
 
 export const KIND_LABELS = {
     app: 'app', flatpak: 'Flatpak', snap: 'Snap', terminal: 'terminal', container: 'container',
-    project: 'project', service: 'service', system: 'system', session: 'session', other: '',
+    project: '', service: 'service', system: 'system', session: 'session', other: '',
 };
 
 // {name, icon} for a desktop app ID, or null. Tries the exact ID, lower case, then a search.

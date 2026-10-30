@@ -1,12 +1,13 @@
 // Everything together: samples the machine and its groups, keeps history, judges the status, runs
 // the alert rules, and produces plain JSON snapshots. Used by the extension (when vigild isn't
 // running), by vigild, and by the CLI's live commands.
+import {allowedActions, runAction} from './actions.js';
 import {ContainerDirectory} from './containers.js';
 import {Detector} from './detect.js';
 import {drill, findGroup, GroupSampler, sortGroups, tree} from './groups.js';
 import {History} from './history.js';
 import {wallClock} from './host.js';
-import {ProcessSampler, isProtected} from './proc.js';
+import {ProcessSampler, isProtected, readStat, sendSignal} from './proc.js';
 import {StatusJudge} from './status.js';
 import {SystemSampler} from './system.js';
 
@@ -28,19 +29,24 @@ export class Monitor {
         this.detections = [];
         this.last = null;
         this._active = new Set();
+        this._actionCache = new Map();
     }
 
     // One step. Groups are the expensive part: pass `groups: false` to only refresh the system line.
     tick({groups = true} = {}) {
         const system = this.system.sample();
         const t = wallClock();
+        let sampled = false;
         if (groups || !this.last) {
-            this.flat = this.groups.sample();
-            this.history.add(t, system, this.flat);
+            const flat = this.groups.sample();
+            sampled = flat !== this.flat;
+            this.flat = flat;
+            if (sampled)
+                this.history.add(t, system, this.flat);
         }
         const nested = tree(this.flat);
         const status = this.judge.judge(system, nested);
-        if (groups) {
+        if (sampled) {
             this.detections = this.detector.evaluate(this.history, this.flat, status, t,
                 {topProcess: g => this._topProcess(g)});
             const keys = new Set(this.detections.map(d => `${d.rule}:${d.identity}`));
@@ -70,18 +76,55 @@ export class Monitor {
             return null;
         const opened = drill(group, this.processes);
         const uid = this.processes._uid;
+        // The kernel cuts process names at 15 characters; the command line has the whole one.
+        const fullName = node => {
+            const argv0 = (node.cmd ?? '').split(' ')[0].replace(/^.*\//, '');
+            return node.name.length >= 15 && argv0.startsWith(node.name) ? argv0 : node.name;
+        };
         const mark = node => ({
-            pid: node.pid, name: node.name, cmd: node.cmd ?? '', state: node.state, start: node.start,
+            pid: node.pid, name: fullName(node), cmd: node.cmd ?? '', state: node.state, start: node.start,
             cpu: node.cpu, rssBytes: node.rssKb * 1024, swapBytes: (node.swapKb ?? 0) * 1024,
             totalCpu: node.totalCpu, totalRssBytes: node.totalRssKb * 1024,
             readOnly: node.uid !== uid || isProtected(node, this.processes.shellPid),
             children: node.children.map(mark),
         });
         return {
-            group: groupJson(group, this.history),
-            subgroups: opened.subgroups.map(sg => ({...groupJson(sg, this.history), processes: (sg.processes ?? []).map(mark)})),
+            group: groupJson(group, this.history, x => this.actionsFor(x)),
+            subgroups: opened.subgroups.map(sg => ({...groupJson(sg, this.history, x => this.actionsFor(x)), processes: (sg.processes ?? []).map(mark)})),
             processes: opened.processes.map(mark),
         };
+    }
+
+    // Allowed actions for a group, cached for a minute (they need a few file checks).
+    actionsFor(group) {
+        const hit = this._actionCache.get(group.id);
+        const t = wallClock();
+        if (hit && t - hit.t < 60 && hit.frozen === group.frozen)
+            return hit.actions;
+        const actions = allowedActions(group, {containersAvailable: this.containers.available,
+            ownPid: this.processes.shellPid, uid: this.processes._uid});
+        this._actionCache.set(group.id, {t, actions, frozen: group.frozen});
+        return actions;
+    }
+
+    async action(id, verb) {
+        const group = this.find(id);
+        if (!group)
+            return {ok: false, message: 'That group has gone.'};
+        this._actionCache.delete(group.id);
+        return runAction(group, verb, {containers: this.containers, ownPid: this.processes.shellPid, uid: this.processes._uid});
+    }
+
+    // One process, guarded by its start time so a reused pid is never hit.
+    signalProcess(pid, start, signal) {
+        if (!['STOP', 'CONT', 'TERM', 'KILL'].includes(signal))
+            return {ok: false, message: 'Unknown signal.'};
+        const p = readStat(pid);
+        if (!p || p.start !== start)
+            return {ok: false, message: 'That process has exited.'};
+        if (isProtected(p, this.processes.shellPid))
+            return {ok: false, message: `${p.name} is protected.`};
+        return {ok: sendSignal(p, signal), message: ''};
     }
 
     snapshot() {
@@ -94,40 +137,46 @@ export class Monitor {
             source: 'live',
             host: {cores: system.cores, memTotal: system.memTotal, swapTotal: system.swapTotal,
                 cgroupV2: this.groups.cgroupV2, containers: this.containers.available, historySeconds: this.history.span},
-            system: {
-                cpu: system.cpu, memUsed: system.memUsed, memPercent: system.memPercent,
-                swapUsed: system.swapUsed, swapPercent: system.swapPercent,
-                swapInRate: system.swapInRate, swapOutRate: system.swapOutRate,
-                diskUsed: system.diskUsed, diskSize: system.diskSize, rxRate: system.rxRate, txRate: system.txRate,
-                uptime: system.uptime,
-                pressure: {
-                    memSome: system.pressure.memory?.some?.avg60 ?? null,
-                    memFull: system.pressure.memory?.full?.avg60 ?? null,
-                    cpuSome: system.pressure.cpu?.some?.avg60 ?? null,
-                    ioSome: system.pressure.io?.some?.avg60 ?? null,
-                },
-            },
+            system: systemJson(system),
             status: {level: status.level, mode: status.mode, reasons: status.reasons.map(r => r.text),
                 kinds: status.reasons.map(r => r.kind), headline: status.headline},
-            groups: sortGroups(nested, 'memory').map(g => groupJson(g, this.history)),
+            groups: sortGroups(nested, 'memory').map(g => groupJson(g, this.history, x => this.actionsFor(x))),
             detections: this.detections.map(d => ({...d})),
         };
     }
 }
 
-export function groupJson(g, history = null) {
+export function systemJson(system) {
+    return {
+        cpu: system.cpu, memUsed: system.memUsed, memTotal: system.memTotal, memPercent: system.memPercent,
+        swapUsed: system.swapUsed, swapTotal: system.swapTotal, swapPercent: system.swapPercent,
+        swapInRate: system.swapInRate, swapOutRate: system.swapOutRate,
+        diskUsed: system.diskUsed, diskSize: system.diskSize, rxRate: system.rxRate, txRate: system.txRate,
+        uptime: system.uptime, cores: system.cores,
+        pressure: {
+            memSome: system.pressure.memory?.some?.avg60 ?? null,
+            memFull: system.pressure.memory?.full?.avg60 ?? null,
+            cpuSome: system.pressure.cpu?.some?.avg60 ?? null,
+            ioSome: system.pressure.io?.some?.avg60 ?? null,
+        },
+    };
+}
+
+export function groupJson(g, history = null, actionsFor = null) {
     const out = {
         id: g.id, identity: g.identity, kind: g.kind, name: g.name, icon: g.icon ?? null, detail: g.detail ?? '',
         cpu: g.cpu ?? null, memBytes: g.memBytes ?? null, swapBytes: g.swapBytes ?? 0, count: g.count ?? g.pids?.length ?? 0,
         frozen: Boolean(g.frozen), project: g.project ?? null, service: g.service ?? null,
         containerId: g.containerId ?? null, desktopId: g.desktopId ?? null,
     };
+    if (actionsFor && g.kind !== 'command')
+        out.actions = actionsFor(g);
     if (history && g.identity) {
         out.cpuSpark = history.recent(g.identity, 'cpu', 30);
         out.memSpark = history.recent(g.identity, 'mem', 30);
     }
     if (g.children)
-        out.children = sortGroups(g.children, 'memory').map(c => groupJson(c, history));
+        out.children = sortGroups(g.children, 'memory').map(c => groupJson(c, history, actionsFor));
     return out;
 }
 
