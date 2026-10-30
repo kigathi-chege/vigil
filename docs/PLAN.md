@@ -1,6 +1,6 @@
 # Vigil 2 plan: say what is using the machine, and for how long
 
-Status: draft for review, 2026-10-30. Tracked in Nipate Tasks, project **VIGIL**, parent task "Vigil 2: explain what is using the machine". Each section below that ends in **Task N** matches a subtask with the same number.
+Status: approved 2026-10-30. Tracked in Nipate Tasks, project **VIGIL**, parent task "Vigil 2: explain what is using the machine". Each section below that ends in **Task N** matches a subtask with the same number.
 
 ## 1. Why
 
@@ -150,7 +150,7 @@ vigild keeps a ring buffer: per group and per system, every 2 s for the last hou
 
 | | Session only (default) | Saved to disk |
 |---|---|---|
-| Where | memory in vigild | `~/.local/state/vigil/history.sqlite` (or compact JSON lines, see open decisions) |
+| Where | memory in vigild | `~/.local/state/vigil/` as hourly JSON-lines files |
 | Lost when | logout or vigild restart | retention period passes (setting: 1, 7 or 30 days) |
 | Answers "what happened overnight?" | no | yes |
 | Disk use | none | shown live in Settings (estimate ~5–20 MB/day at defaults) |
@@ -233,10 +233,12 @@ Dependencies: 2, 3, 4 and 5 need 1. 6 needs 1 and 3. 7 and 9 need 6. 8 needs 1 a
 
 Color by (pressure | usage %), pressure thresholds; menu default view (Apps | Processes), group sort, groups shown; detection rules on/off and thresholds; notifications on/off and quiet hours; ignored groups list; history mode, retention and "Clear history now"; container socket (auto | path | off); Labs: AI on/off, endpoint, model, key, keep explanations.
 
-## 18. Open decisions for the owner
+## 18. Owner decisions (2026-10-30)
 
-1. **GNOME 46 (Ubuntu 24.04) support:** widens reach a lot, costs some compatibility work. Recommendation: yes, in Phase 1.
-2. **History storage format:** SQLite through GJS needs a typelib (GDA) that may not be installed. JSON-lines files per hour need nothing extra. Recommendation: JSON lines, compacted hourly.
-3. **Default for history:** session only (recommended) or saved to disk.
-4. **Notifications on by default?** Recommendation: on, with the 30-minute limit per group, since the 2026-10-30 problem was invisible precisely because nothing spoke up.
-5. **Project name for sharing:** keep "Vigil" (check for clashes on extensions.gnome.org and in Ubuntu packages before publishing).
+All five recommendations accepted:
+
+1. **GNOME 46–50 are supported** (Ubuntu 24.04 LTS and newer). Compatibility work happens in Phase 1, alongside Tasks 1 and 4, and is verified under Task 10.
+2. **History is stored as JSON-lines files**, one per hour, compacted hourly, under `~/.local/state/vigil/`. No SQLite or GDA dependency.
+3. **History defaults to session only.** Saving to disk is opt-in.
+4. **Notifications are on by default**, at most one per group every 30 minutes, with quiet hours and an off switch.
+5. **The name stays "Vigil".** Check for clashes on extensions.gnome.org and in Ubuntu packages before the first public release (Task 10).
