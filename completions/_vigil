@@ -1,0 +1,32 @@
+#compdef vigil
+# zsh completion for vigil
+_vigil() {
+  local -a cmds
+  cmds=(
+    'top:apps, containers, terminal tabs and services, live'
+    'why:plain-language summary of pressure, alerts and top holders'
+    'tree:one group'"'"'s sub-groups and process tree'
+    'groups:list groups'
+    'history:history of the machine or a group (needs vigild)'
+    'watch:print alerts as they happen (needs vigild)'
+    'act:pause, resume, end, kill, stop or restart a group'
+    'ignore:never alert on a group'
+    'unignore:alert on a group again'
+    'status:one line, exit code 0/1/2'
+    'explain:AI explanation (Labs)'
+    'install-service:run vigild with your session'
+    'remove-service:stop and remove vigild'
+    'help:show help'
+    'version:show the version'
+  )
+  if (( CURRENT == 2 )); then
+    _describe 'command' cmds
+  elif [[ $words[2] == act && CURRENT == 4 ]]; then
+    _values 'action' pause resume end kill stop restart
+  else
+    _arguments '--json[JSON output]' '--no-daemon[sample directly]' '--once[print once]' '--all[show all]' \
+      '--expand[show containers]' '--by[sort by]:key:(cpu memory swap)' '--kind[kind]:kind:(app container terminal service system project)' \
+      '--since[period]:period:(10m 30m 1h 2h 6h 12h 1d 7d)' '--yes[do not ask]' '*:group:'
+  fi
+}
+_vigil "$@"

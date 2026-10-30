@@ -26,6 +26,8 @@ enable() {
 
 case "${1:-}" in
   --remove)
+    # Only touch the running shell if this user really has it installed here.
+    [[ -e "$DEST" ]] || { echo "The extension isn't installed in $DEST."; exit 0; }
     gnome-extensions disable "$UUID" 2>/dev/null || true
     rm -rf "$DEST"
     echo "Removed. Log out and back in to clear it from the top bar."
@@ -34,7 +36,8 @@ case "${1:-}" in
     out="$(dirname "$SRC")/dist"
     mkdir -p "$out"
     gnome-extensions pack "$SRC" --force --out-dir "$out" \
-      --extra-source=stats.js --extra-source=verse.js --extra-source=desktop.js --extra-source=verses.json
+      --extra-source=core --extra-source=verse.js --extra-source=desktop.js --extra-source=explain.js \
+      --extra-source=verses.json
     echo "Built $out/$UUID.shell-extension.zip (install with: gnome-extensions install --force <zip>)"
     ;;
   --link | "")
@@ -43,6 +46,8 @@ case "${1:-}" in
     mkdir -p "$(dirname "$DEST")"
     rm -rf "$DEST"
     if [[ "${1:-}" == --link ]]; then ln -s "$SRC" "$DEST"; else cp -r "$SRC" "$DEST"; fi
+    # Same version on both sides of a re-login would otherwise keep an old copy's compiled schema.
+    glib-compile-schemas --strict "$DEST/schemas"
     enable
     echo "Installed to $DEST and enabled."
     # GNOME Shell keeps an extension's code in memory from login on; on Wayland it can't be
