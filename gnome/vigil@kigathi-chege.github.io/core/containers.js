@@ -28,19 +28,29 @@ export function findSocket(setting = 'auto') {
     return null;
 }
 
-function decodeChunked(body) {
-    let out = '', rest = body;
+// Chunk sizes count bytes, so this works on bytes, not on decoded text.
+function decodeChunked(bytes) {
+    const parts = [];
+    let at = 0;
     for (;;) {
-        const nl = rest.indexOf('\r\n');
-        if (nl < 0)
+        let nl = at;
+        while (nl < bytes.length - 1 && !(bytes[nl] === 13 && bytes[nl + 1] === 10))
+            nl++;
+        if (nl >= bytes.length - 1)
             break;
-        const size = parseInt(rest.slice(0, nl), 16);
+        const size = parseInt(decoder.decode(bytes.subarray(at, nl)), 16);
         if (!size)
             break;
-        out += rest.slice(nl + 2, nl + 2 + size);
-        rest = rest.slice(nl + 2 + size + 2);
+        parts.push(bytes.subarray(nl + 2, nl + 2 + size));
+        at = nl + 2 + size + 2;
     }
-    return out;
+    const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+    let pos = 0;
+    for (const p of parts) {
+        out.set(p, pos);
+        pos += p.length;
+    }
+    return decoder.decode(out);
 }
 
 // Minimal HTTP/1.0 over the socket: one request per connection, read until the server closes.
@@ -64,12 +74,12 @@ export async function request(socketPath, method, path, {timeoutSeconds = 3} = {
             all.set(c, at);
             at += c.length;
         }
-        const text = decoder.decode(all);
-        const split = text.indexOf('\r\n\r\n');
-        const head = text.slice(0, split);
-        let body = text.slice(split + 4);
-        if (/^transfer-encoding:\s*chunked/im.test(head))
-            body = decodeChunked(body);
+        let split = 0;
+        while (split < all.length - 3 && !(all[split] === 13 && all[split + 1] === 10 && all[split + 2] === 13 && all[split + 3] === 10))
+            split++;
+        const head = decoder.decode(all.subarray(0, split));
+        const rawBody = all.subarray(split + 4);
+        const body = /^transfer-encoding:\s*chunked/im.test(head) ? decodeChunked(rawBody) : decoder.decode(rawBody);
         return {status: Number(head.split(' ')[1]), body};
     } finally {
         conn.close(null);
