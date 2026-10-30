@@ -1,6 +1,6 @@
 # Vigil 2 plan: say what is using the machine, and for how long
 
-Status: approved 2026-10-30. Tracked in Nipate Tasks, project **VIGIL**, parent task "Vigil 2: explain what is using the machine". Each section below that ends in **Task N** matches a subtask with the same number.
+Status: approved 2026-10-30; implemented on branch `feat/vigil-2` the same day (see §19). Tracked in Nipate Tasks, project **VIGIL**, parent task "Vigil 2: explain what is using the machine". Each section below that ends in **Task N** matches a subtask with the same number.
 
 ## 1. Why
 
@@ -185,7 +185,7 @@ vigil explain              AI explanation (only if enabled, §13)
 
 ## 13. vigild, privacy and AI — Tasks 6 and 9
 
-**vigild** (`bin/vigild`): a systemd user service (`vigild.service`), `gjs -m`. It samples every 2 s, uses well under 1% CPU and keeps its own memory bounded (it reports its own usage in `vigil why --self`). It exposes D-Bus `org.vigil.Monitor` with methods `Snapshot()`, `Group(id)`, `History(since, id)`, `Detections()`, `Ignore(identity)`, `Explain(snapshotId)` and a `DetectionRaised` signal.
+**vigild** (`bin/vigild`): a systemd user service (`vigild.service`), `gjs -m`. It samples every 2 s, uses well under 1% CPU and keeps its own memory bounded (it reports its own usage in `vigil why --self`). It exposes D-Bus `io.github.kigathi_chege.Vigil` (interface `io.github.kigathi_chege.Vigil1`) with `Snapshot`, `Drill`, `History`, `Action`, `SignalProcess`, `Ignore`, `ClearHistory`, `ExplainPreview`, `Explain` and a `DetectionsRaised` signal, all carrying JSON.
 
 **Secret masking (`lib/redact.js`)** applies before anything is stored, shown in a copied report, or sent anywhere:
 - `--password=…`, `--token …`, `--api-key`, `-p<pw>`-style options
@@ -242,3 +242,18 @@ All five recommendations accepted:
 3. **History defaults to session only.** Saving to disk is opt-in.
 4. **Notifications are on by default**, at most one per group every 30 minutes, with quiet hours and an off switch.
 5. **The name stays "Vigil".** Check for clashes on extensions.gnome.org and in Ubuntu packages before the first public release (Task 10).
+
+## 19. As built (2026-10-30)
+
+- Everything in §4–§15 is implemented on `feat/vigil-2`. `gnome/tests/run-all.sh --slow` runs every check.
+- **Differences from the plan:**
+  - The bus name is `io.github.kigathi_chege.Vigil`.
+  - vigild samples groups every 5 s while idle and fresh on request, which measured 0.7% of a core and 50 MB.
+  - Notifications come from vigild when it runs and from the extension when it doesn't, never both.
+- **Lesson:** `core/` must not use top-level `await`. Inside a module's asynchronous evaluation, a GLib main loop never runs promise callbacks, and a pending top-level `await` busy-polls the loop.
+- **Not yet verified:**
+  - GNOME 46–49 (only API guards; tested on 50).
+  - A 24-hour vigild soak.
+  - A live AI endpoint (tested against a fake one).
+  - The Conky edition reading from vigild (backlog).
+- **extensions.gnome.org** now rejects AI-generated extensions: submitters must be able to explain their code. Decide before submitting; GitHub releases are unaffected.

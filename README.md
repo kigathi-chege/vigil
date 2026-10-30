@@ -2,41 +2,90 @@
 
 Keep watch over your machine, with a daily Bible verse. System monitoring for the Linux desktop, in two editions:
 
-- **GNOME Shell extension** (`gnome/`): for Ubuntu and other GNOME desktops, including Wayland, where Conky can't sit on the desktop. Interactive: pause, resume, end or kill processes from the top bar.
+- **GNOME Shell extension** (`gnome/`), with the **`vigil` command** and the **vigild** background service: for Ubuntu and other GNOME desktops, including Wayland. What is using the machine by app, container and terminal tab, alerts for what goes on too long, and pause, resume, end or kill from the top bar.
 - **Conky** (`conky.conf`, `lua/`): the original, for X11 desktops.
 
 ## GNOME edition
 
-![Desktop card and menu](docs/gnome-menu.png)
+![Apps view with an alert](docs/gnome-apps.png)
 
-- **Top bar:** CPU and memory (optionally swap) on a colored pill that is always there: **green** when all is well, **amber** at the warning level (75%), **red** at danger (90%). Memory and swap count by default, CPU (averaged over ~10 s) if you turn it on. The menu says what tripped it. Levels, metrics and all three colors are in Settings.
-- **Click it** for your top processes, sorted by CPU or memory. Each row shows what the process really is (`node … svelte-check`, not just `node`) and has **Pause / Resume / End / Kill**:
-  - End asks politely (SIGTERM); Kill forces it (SIGKILL). Both need a second click unless you turn that off.
-  - The list is taken when the menu opens and doesn't reorder under your pointer. A button only ever signals the exact process it was shown for, even if its PID has since been reused.
-  - Only your own processes are listed, and desktop essentials (GNOME Shell, audio, session services) are marked `system` with no buttons.
-- **Verse of the day** from OurManna, cached for the day, with **Copy** and **Another verse**. Offline, it uses 20 bundled KJV verses (or set it to use only those).
-- **Desktop card:** the Conky look (system info, top processes, verse), drawn behind all windows. Pick the corner and margins, or turn it off.
-- **Settings** for all of it, from the menu.
+Vigil shows what is using your machine **by the things you recognise**: apps, containers, terminal tabs and services, not 40 rows called “Isolated Web Content”. It tells you when the machine is really struggling, and it notices things that only show up over time, like a worker stuck in a loop for an hour or memory that keeps creeping up.
+
+- **Top bar:** a pill that is **green**, **amber** or **red**. By default it follows *pressure*: how much of the last minute programs spent stalled waiting for memory or a CPU, which is what “slow” actually means. (Usage percentages are still available, and are used automatically where the kernel has no pressure data.) The menu’s first line says what tripped it and who is responsible: “Memory pressure 18%: Firefox holds 5.7 GB (2.8 GB in swap).”
+- **Apps view:** one row per app, container, terminal tab or service, with its icon, CPU, memory, swap and a sparkline. Containers from the same Compose project are grouped. Sorting follows the trouble (memory when memory is the problem, CPU otherwise), or pick CPU, Memory or Swap.
+- **Drill down:** the arrow beside a row opens it: a Compose project into its containers, a terminal tab into each command you started (`pnpm dev`, `python train.py`), and anything into its process tree. Processes owned by other users are shown as read-only.
+- **Actions:** pause or resume a whole app or terminal tab (with the kernel’s cgroup freezer), end or kill it, stop or restart a container. Single processes keep Pause, End and Kill. Desktop essentials, system services and other users’ processes are never offered actions. Everything asks for a second click unless you turn that off.
+- **Alerts:** long-running load, steady memory growth, a process on a full core, what holds the swap under pressure, and something new that is already among the heaviest. Each is one plain sentence, in the menu and as a notification (at most one per app every 30 minutes, with quiet hours). “Ignore” silences an app for good.
+- **Processes view:** the original per-process list, still there.
+- **Desktop card** with the top apps and their icons, and the **verse of the day**, as before.
+
+![Drill-down into a terminal tab](docs/gnome-drilldown.png)
+
+### The `vigil` command
+
+```
+vigil                 same as `vigil top`: grouped, live, in the terminal
+vigil why             plain-language summary: pressure, alerts, the biggest holders
+vigil tree firefox    one group's sub-groups and process tree (a name, part of one, or a pid)
+vigil groups --kind container
+vigil history --since 12h [group]
+vigil watch           alerts as they happen
+vigil act devstack restart
+vigil ignore slack    never alert on it
+vigil status          one line; exit code 0/1/2 for normal/warning/danger
+```
+
+Every command takes `--json`. Colors follow `NO_COLOR` and whether the output is a terminal.
+
+### vigild, the background service
+
+The extension works on its own, but it can only remember what it saw since you logged in, and only while the shell runs. **vigild** keeps watch in the background, so alerts cover hours and days and `vigil history` works. It runs as you (never root), from a systemd user service, and costs about 0.7% of one core and 50 MB (it is capped at 20% of a core and 384 MB). When it runs, the extension and the CLI use it instead of sampling themselves.
+
+History is **this session only** by default (in memory, up to 48 hours). In Settings → History you can save it to disk instead: one small file per hour in `~/.local/state/vigil/history`, readable only by you, deleted after the retention period (7 days by default). Settings shows how much space it takes.
 
 ### Install
 
 ```bash
 git clone https://github.com/kigathi-chege/vigil.git
 cd vigil
-./gnome/install.sh          # then log out and back in once (Wayland loads new extensions at login)
+./install.sh --all      # the extension, the vigil command, and vigild
 ```
 
-- `./gnome/install.sh --link` symlinks instead of copying, for working on it.
-- `./gnome/install.sh --pack` builds a zip for `gnome-extensions install` or extensions.gnome.org.
-- `./gnome/install.sh --remove` uninstalls.
+- `./install.sh` alone installs just the extension; `--cli` adds the command (and bash/zsh completion), `--daemon` adds vigild.
+- `./install.sh --link` symlinks the extension instead of copying it, for working on it.
+- `./install.sh --remove` removes everything; `--remove --purge` also deletes saved history.
+- GNOME on Wayland loads new extensions at login: log out and back in once after installing or updating.
 
-Needs GNOME Shell 50 (Ubuntu 26.04). Nothing else to install.
+Needs GNOME Shell 46–50 (Ubuntu 24.04 and newer) and `gjs`, which ships with GNOME. Docker or Podman are optional: with access to their socket, containers get their names and Compose projects; without it, they show by ID.
+
+### What Vigil reads, and what it sends
+
+- It reads `/proc` and `/sys/fs/cgroup` (the same numbers `top` and `systemd-cgtop` use), app names and icons from `.desktop` files, and, if it can reach it, the Docker or Podman API for container names.
+- It **never** reads environment variables or your files.
+- Command lines are shown in the menu. Before anything is saved, copied into an AI request, or sent anywhere, passwords, tokens, API keys and keys in URLs are masked.
+- Network: the verse of the day (a few times a day, from OurManna; Settings → Verse can switch to the bundled verses only), and nothing else unless you use Labs.
+
+### Labs: AI explanations (off and hidden by default)
+
+Settings → Advanced → *Show Labs* reveals a Labs page. There you can turn on **Explain what’s happening**, which adds a menu item and `vigil explain`. It works with any OpenAI-compatible endpoint: a local Ollama, OpenAI, OpenRouter, Anthropic through a compatible gateway, or your own gateway. The API key is kept in your GNOME keyring.
+
+Nothing is sent until you press *Explain*, and you see exactly what would be sent first: a masked snapshot, the current alerts and, with vigild, half an hour of history. Nothing is sent in the background, and alerts never trigger it.
 
 ### Tests
 
-- `XDG_CACHE_HOME=$(mktemp -d) gjs -m gnome/tests/verse.test.js` checks verse rotation against the live API: a stale cached verse is re-checked, a fresh one isn't, and a verse you picked stays for the day.
-- `gjs -m gnome/tests/signals.test.js` pauses, resumes and ends a throwaway `sleep`, and checks the stale-PID guard and the protected list.
-- `gnome/tests/headless.sh [out-dir]` runs the extension in a throwaway headless GNOME Shell, opens the menu, disables and re-enables it, and saves screenshots. It runs in its own D-Bus session with keyfile settings, so it never touches your real session.
+```bash
+gnome/tests/run-all.sh          # every unit and scenario test, about a minute
+gnome/tests/run-all.sh --slow   # plus headless GNOME Shell runs (with and without vigild) and saved history
+```
+
+- Grouping and naming against fake `/proc` and `/sys/fs/cgroup` trees for every kind of group, including machines without cgroup v2.
+- Alert rules replayed against recorded-style histories: a worker looping for an hour, a slow leak, a compile spike that must stay quiet, a runaway process.
+- The container client against a fake Docker API socket; AI requests against a fake endpoint (the request sent must equal the preview, byte for byte); secret masking; group actions on a real throwaway scope.
+- `gnome/tests/headless.sh` runs the extension in a throwaway headless GNOME Shell with its own D-Bus session and settings, opens the menu, drills down, raises an alert, disables and re-enables it, and saves screenshots. Your real session is never touched.
+
+### How it is built
+
+`gnome/vigil@kigathi-chege.github.io/core/` is plain GJS with no GNOME Shell imports. The extension, `cli/vigil.js` and `daemon/vigild.js` all use it, and vigild speaks D-Bus (`io.github.kigathi_chege.Vigil`), sending JSON snapshots. The design and the decisions behind it are in [docs/PLAN.md](docs/PLAN.md).
 
 ## Conky edition (X11)
 
