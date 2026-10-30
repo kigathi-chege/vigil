@@ -45,7 +45,8 @@ export class Monitor {
                 this.history.add(t, system, this.flat);
         }
         const nested = tree(this.flat);
-        const status = this.judge.judge(system, nested);
+        // Alerts from the previous sample (at most one tick old) feed the color.
+        const status = this.judge.judge(system, nested, this.detections);
         if (sampled) {
             this.detections = this.detector.evaluate(this.history, this.flat, status, t,
                 {topProcess: g => this._topProcess(g)});

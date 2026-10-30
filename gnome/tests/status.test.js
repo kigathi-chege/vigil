@@ -8,7 +8,34 @@ const {StatusJudge} = await import(`${EXT}/core/status.js`);
 const {SystemSampler} = await import(`${EXT}/core/system.js`);
 
 const s = defaultSettings();
-equal('defaults read from the schema XML', [s.get_string('color-by'), s.get_uint('pressure-memory-warning'), s.get_boolean('notifications')], ['pressure', 10, true]);
+equal('defaults read from the schema XML', [s.get_string('color-by'), s.get_uint('pressure-memory-warning'), s.get_boolean('notifications')], ['combined', 10, true]);
+
+// ---- combined (the default): the worst of pressure, usage and alerts ----
+const live = {time: 0, cpu: 9, memPercent: 89.2, swapPercent: 33, swapTotal: 1, swapInRate: 4000,
+    pressure: {memory: {some: {avg60: 0.04}, full: {avg60: 0.04}}, cpu: {some: {avg60: 7.3}}}};
+const alerts = [
+    {severity: 'warning', sentence: 'Container “devstack-postgres-1” (devstack) has used 38% of a core for 87 min.'},
+    {severity: 'warning', sentence: 'Firefox Developer Edition has used 132% of a core for 2 h 20 min.'},
+    {severity: 'info', sentence: 'VS Code has grown.'},
+];
+// 2026-10-31: the pill stayed green at 89% RAM with two warning alerts, because only pressure counted.
+let c = new StatusJudge(s).judge(live, null, alerts);
+equal('2026-10-31 case: amber', [c.mode, c.level], ['combined', 'warning']);
+equal('reasons: usage and both warning alerts (info alerts don’t count)', c.reasons.map(r => r.kind), ['memory', 'alert', 'alert']);
+equal('headline names the memory', c.headline, 'Memory in use 89%.');
+equal('combined: 92% memory -> danger', new StatusJudge(s).judge({...live, memPercent: 92}).level, 'danger');
+equal('combined: alerts alone -> amber', new StatusJudge(s).judge({...live, memPercent: 40}, null, alerts).level, 'warning');
+equal('alert headline when it is the only reason', new StatusJudge(s).judge({...live, memPercent: 40}, null, alerts).headline,
+    'Container “devstack-postgres-1” (devstack) has used 38% of a core for 87 min. (+1 more)');
+equal('combined: calm machine -> green', new StatusJudge(s).judge({...live, memPercent: 40}, null, []).level, 'normal');
+equal('combined: pressure danger still wins', new StatusJudge(s).judge({...live, memPercent: 40,
+    pressure: {memory: {some: {avg60: 35}, full: {avg60: 0}}, cpu: {some: {avg60: 0}}}}).level, 'danger');
+s.set_boolean('alert-detections', false);
+equal('alerts switched off: only usage counts', new StatusJudge(s).judge({...live, memPercent: 40}, null, alerts).level, 'normal');
+s.set_boolean('alert-detections', true);
+
+// ---- pressure only ----
+s.set_string('color-by', 'pressure');
 
 const sys = (over = {}) => ({time: 0, cpu: 10, memPercent: 50, swapPercent: 0, swapTotal: 1, swapInRate: 0,
     pressure: {memory: {some: {avg60: 0}, full: {avg60: 0}}, cpu: {some: {avg60: 0}}}, ...over});
@@ -50,6 +77,7 @@ equal('cpu headline names the top CPU user', cpuHead, 'CPU pressure 60%: devstac
 // Usage mode, and the fallback when there's no PSI.
 s.set_string('color-by', 'usage');
 equal('usage mode: 92% memory -> danger', new StatusJudge(s).judge(sys({memPercent: 92})).level, 'danger');
+equal('usage mode ignores pressure', new StatusJudge(s).judge(sys({memPercent: 50, pressure: mem(35)})).level, 'normal');
 s.set_string('color-by', 'pressure');
 const noPsi = new StatusJudge(s).judge(sys({memPercent: 80, pressure: {memory: null, cpu: null}}));
 equal('no PSI falls back to usage', [noPsi.mode, noPsi.level], ['usage', 'warning']);

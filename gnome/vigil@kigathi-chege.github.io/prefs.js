@@ -112,9 +112,10 @@ export default class VigilPreferences extends ExtensionPreferences {
             spinRow(s, 'refresh-interval', 'Update every (seconds)', 1, 30),
         ]));
 
-        const colorBy = comboRow(s, 'color-by', 'Color by', ['pressure', 'usage'], ['Pressure', 'Usage %'],
-            'Pressure (recommended) is the share of the last minute programs spent stalled, waiting for memory or a CPU: what “slow” means. ' +
-            'Usage counts page cache the kernel can drop at once, so it often looks worse than it is.');
+        const colorBy = comboRow(s, 'color-by', 'Color by', ['combined', 'pressure', 'usage'], ['Everything', 'Pressure', 'Usage %'],
+            'Everything (recommended): the worst of pressure, usage and alerts. Pressure is the share of the last minute programs ' +
+            'spent stalled on memory or a CPU; it is exact but only rises once the machine is already struggling. Usage shows ' +
+            'trouble coming: memory in use (not counting cache the kernel can drop) and swap.');
         const pressure = group('Pressure levels', [
             spinRow(s, 'pressure-memory-warning', 'Warning: waiting on memory (%)', 1, 100),
             spinRow(s, 'pressure-memory-danger', 'Danger: waiting on memory (%)', 1, 100),
@@ -131,13 +132,14 @@ export default class VigilPreferences extends ExtensionPreferences {
             switchRow(s, 'alert-cpu', 'CPU counts', 'Averaged over about 10 seconds, so short bursts don’t trigger it'),
         ]);
         const syncMode = () => {
-            const p = s.get_string('color-by') === 'pressure';
-            pressure.visible = p;
-            usage.visible = !p;
+            const mode = s.get_string('color-by');
+            pressure.visible = mode !== 'usage';
+            usage.visible = mode !== 'pressure';
         };
         s.connect('changed::color-by', syncMode);
         syncMode();
-        general.add(group('Status', [colorBy]));
+        general.add(group('Status', [colorBy,
+            switchRow(s, 'alert-detections', 'Alerts count', 'Long-running load or a runaway process turns the top bar amber')]));
         general.add(pressure);
         general.add(usage);
 

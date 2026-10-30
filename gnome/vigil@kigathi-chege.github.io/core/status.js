@@ -1,6 +1,10 @@
-// The top-bar color, and one line saying why. By default it follows pressure (PSI): how much of the
-// time programs were actually stalled waiting for memory or CPU, which is what "slow" means. Usage
-// percentages are kept as an option, and as the fallback where the kernel has no PSI.
+// The top-bar color, and one line saying why. By default the worst of three signals wins:
+//  - pressure (PSI): the share of the last minute programs spent stalled on memory or a CPU. It is
+//    precise, but it only rises once the machine is already thrashing;
+//  - usage: memory in use (not counting reclaimable cache) and swap, against the warning and danger
+//    levels, which shows trouble coming;
+//  - alerts: something has been busy, or stuck on a core, for a long time.
+// Pressure-only and usage-only are options; without PSI, pressure is left out.
 import {formatBytes, formatCores, formatDuration} from './format.js';
 import {now} from './host.js';
 
@@ -11,13 +15,33 @@ export class StatusJudge {
         this._cpuHistory = [];
     }
 
-    judge(system, groups = null) {
+    // `detections` are the active alerts; warning-level ones turn the pill amber (a setting).
+    judge(system, groups = null, detections = []) {
         const s = this._settings;
-        const psi = system.pressure?.memory;
-        const mode = s.get_string('color-by') === 'usage' || !psi ? 'usage' : 'pressure';
-        const result = mode === 'pressure' ? this._pressure(system) : this._usage(system);
-        result.mode = mode;
-        result.headline = result.level === 'normal' ? null : headline(result, system, groups);
+        const psi = Boolean(system.pressure?.memory);
+        let mode = s.get_string('color-by');
+        if (!['combined', 'pressure', 'usage'].includes(mode))
+            mode = 'combined';
+        if (mode === 'pressure' && !psi)
+            mode = 'usage';
+        // Both are evaluated every time, so sustained swap-in and the CPU average keep their history.
+        const parts = [];
+        const pressure = psi ? this._pressure(system) : null;
+        const usage = this._usage(system);
+        if (pressure && mode !== 'usage')
+            parts.push(pressure);
+        if (mode !== 'pressure')
+            parts.push(usage);
+        if (s.get_boolean('alert-detections'))
+            parts.push(alertsPart(detections));
+        const rank = {normal: 0, warning: 1, danger: 2};
+        const level = parts.reduce((worst, p) => rank[p.level] > rank[worst] ? p.level : worst, 'normal');
+        const reasons = [
+            ...parts.flatMap(p => p.reasons.filter(r => r.level === 'danger')),
+            ...parts.flatMap(p => p.reasons.filter(r => r.level !== 'danger')),
+        ];
+        const result = {level, reasons, mode};
+        result.headline = level === 'normal' ? null : headline(result, system, groups);
         return result;
     }
 
@@ -39,15 +63,15 @@ export class StatusJudge {
 
         const danger = [], warning = [];
         if (memFull >= s.get_uint('pressure-memory-full-danger'))
-            danger.push({kind: 'memory', text: `everything stalled on memory ${memFull.toFixed(0)}% of the time`});
+            danger.push({kind: 'memory', level: 'danger', text: `everything stalled on memory ${memFull.toFixed(0)}% of the time`});
         if (memSome >= s.get_uint('pressure-memory-danger'))
-            danger.push({kind: 'memory', text: `memory pressure ${memSome.toFixed(0)}%`});
+            danger.push({kind: 'memory', level: 'danger', text: `memory pressure ${memSome.toFixed(0)}%`});
         else if (memSome >= s.get_uint('pressure-memory-warning'))
-            warning.push({kind: 'memory', text: `memory pressure ${memSome.toFixed(0)}%`});
+            warning.push({kind: 'memory', level: 'warning', text: `memory pressure ${memSome.toFixed(0)}%`});
         if (swapping)
-            warning.push({kind: 'swap', text: `reading back from swap at ${formatBytes(swapIn)}/s for ${formatDuration(swapFor)}`});
+            warning.push({kind: 'swap', level: 'warning', text: `reading back from swap at ${formatBytes(swapIn)}/s for ${formatDuration(swapFor)}`});
         if (cpuSome >= s.get_uint('pressure-cpu-warning'))
-            warning.push({kind: 'cpu', text: `CPU pressure ${cpuSome.toFixed(0)}%`});
+            warning.push({kind: 'cpu', level: 'warning', text: `CPU pressure ${cpuSome.toFixed(0)}%`});
 
         if (danger.length)
             return {level: 'danger', reasons: [...danger, ...warning]};
@@ -71,18 +95,32 @@ export class StatusJudge {
             metrics.push(['swap', 'swap', system.swapPercent]);
         if (s.get_boolean('alert-cpu'))
             metrics.push(['cpu', 'CPU', cpuAvg]);
-        const over = limit => metrics.filter(([, , v]) => v >= limit).map(([kind, n, v]) => ({kind, text: `${n} ${v.toFixed(0)}%`}));
-        const dangerous = over(s.get_uint('danger-level'));
+        const label = {memory: 'memory in use', swap: 'swap in use', cpu: 'CPU'};
+        const over = (limit, level) => metrics.filter(([, , v]) => v >= limit)
+            .map(([kind, , v]) => ({kind, level, text: `${label[kind]} ${v.toFixed(0)}%`}));
+        const dangerous = over(s.get_uint('danger-level'), 'danger');
         if (dangerous.length)
             return {level: 'danger', reasons: dangerous};
-        const warn = over(s.get_uint('warning-level'));
+        const warn = over(s.get_uint('warning-level'), 'warning');
         return warn.length ? {level: 'warning', reasons: warn} : {level: 'normal', reasons: []};
     }
 }
 
-// "Memory pressure 18%: Firefox holds 6.1 GB (3.0 GB in swap)."
+// Warning-level alerts (long-running load, a runaway process) count as a warning.
+function alertsPart(detections) {
+    const warn = (detections ?? []).filter(d => d.severity === 'warning');
+    if (!warn.length)
+        return {level: 'normal', reasons: []};
+    return {level: 'warning', reasons: warn.map(d => ({kind: 'alert', level: 'warning', text: d.sentence}))};
+}
+
+// "Memory pressure 18%: Firefox holds 6.1 GB (3.0 GB in swap)." An alert speaks for itself.
 function headline(result, system, groups) {
     const first = result.reasons[0];
+    if (first.kind === 'alert') {
+        const more = result.reasons.length - 1;
+        return `${first.text}${more ? ` (+${more} more)` : ''}`;
+    }
     const what = first.text.charAt(0).toUpperCase() + first.text.slice(1);
     if (!groups?.length)
         return `${what}.`;
