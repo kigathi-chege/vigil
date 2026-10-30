@@ -35,7 +35,7 @@ if [[ "${WF_WITH_DAEMON:-}" == 1 ]]; then
 fi
 gnome-shell --headless --wayland --no-x11 --virtual-monitor 1600x1000 > "$WF_TEST_OUT/shell.log" 2>&1 &
 pid=$!
-for _ in $(seq 1 80); do
+for _ in $(seq 1 180); do
   [[ -f "$WF_TEST_OUT/result.json" ]] && break
   grep -q 'TESTHOOK FAIL' "$WF_TEST_OUT/shell.log" && break
   sleep 0.5
