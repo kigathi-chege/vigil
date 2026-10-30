@@ -6,7 +6,7 @@ import Pango from 'gi://Pango';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {formatBytes, formatUptime} from './stats.js';
+import {formatBytes, formatUptime} from './core/format.js';
 
 function label(text, style) {
     const l = new St.Label({text, style_class: style});

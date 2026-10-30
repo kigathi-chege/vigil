@@ -13,9 +13,9 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import {DesktopWidget} from './desktop.js';
-import {
-    ProcessSampler, SystemSampler, commandLine, formatBytes, isProtected, readStat, sendSignal,
-} from './stats.js';
+import {formatBytes} from './core/format.js';
+import {ProcessSampler, commandLine, isProtected, readStat, sendSignal} from './core/proc.js';
+import {SystemSampler} from './core/system.js';
 import {VerseProvider} from './verse.js';
 
 const MONITOR_APPS = ['net.nokyan.Resources.desktop', 'org.gnome.SystemMonitor.desktop', 'gnome-system-monitor.desktop'];
