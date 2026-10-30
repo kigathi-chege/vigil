@@ -1,6 +1,7 @@
 // Where Vigil reads the machine from. Tests point these at fixture folders, so the samplers can be
 // checked against saved /proc and /sys/fs/cgroup trees from other machines.
 import GLib from 'gi://GLib';
+import GLibUnix from 'gi://GLibUnix?version=2.0';
 import Gio from 'gi://Gio';
 
 const decoder = new TextDecoder();
@@ -83,4 +84,13 @@ export function now() {
 
 export function wallClock() {
     return GLib.get_real_time() / 1e6;
+}
+
+// Unix signal handler (GLibUnix since GLib 2.80; GLib.unix_signal_add is deprecated there).
+export function onUnixSignal(signum, fn) {
+    const handler = () => {
+        fn();
+        return GLib.SOURCE_REMOVE;
+    };
+    return GLibUnix.signal_add(GLib.PRIORITY_HIGH, signum, handler);
 }

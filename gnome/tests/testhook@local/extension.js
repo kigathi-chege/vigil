@@ -69,13 +69,20 @@ export default class T extends Extension {
         const notified = [];
         const realNotify = ind()._notify.bind(ind());
         ind()._notify = d => { notified.push(d.sentence); realNotify(d); };
-        ind().source.monitor.detector = {evaluate: () => [fake]};
-        ind().source.refresh();
-        await wait(1500);
-        r.notified = notified;
-        await shot('notification');
-        ind().menu.open();
-        await wait(2500);
+        if (ind().source.kind === 'local') {
+            ind().source.monitor.detector = {evaluate: () => [fake]};
+            ind().source.refresh();
+            await wait(1500);
+            r.notified = notified;
+            await shot('notification');
+            ind().menu.open();
+            await wait(2500);
+        } else {
+            // vigild sends its own notifications; the menu shows what it reports.
+            ind().menu.open();
+            await wait(1500);
+            ind()._renderAlerts([fake]);
+        }
         r.alerts = ind()._alerts._getMenuItems().length;
         await shot('menu-alert');
         ind().menu.close();

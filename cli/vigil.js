@@ -3,13 +3,16 @@
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 
+import {call, daemonRunning} from '../gnome/vigil@kigathi-chege.github.io/core/dbus.js';
+import {formatBytes, formatCores, formatDuration, formatPercent, sparkline} from '../gnome/vigil@kigathi-chege.github.io/core/format.js';
+import {onUnixSignal} from '../gnome/vigil@kigathi-chege.github.io/core/host.js';
+import {Monitor, autoSort} from '../gnome/vigil@kigathi-chege.github.io/core/monitor.js';
+import {KIND_LABELS} from '../gnome/vigil@kigathi-chege.github.io/core/naming.js';
+import {loadSettings} from '../gnome/vigil@kigathi-chege.github.io/core/settings.js';
+import {buildPayload, explain, readKey} from '../gnome/vigil@kigathi-chege.github.io/core/ai.js';
+
+// No top-level await in this module or core/: promises must run inside the main loop below.
 const ROOT = GLib.path_get_dirname(GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]));
-const CORE = `file://${ROOT}/gnome/vigil@kigathi-chege.github.io/core`;
-const {Monitor, autoSort} = await import(`${CORE}/monitor.js`);
-const {loadSettings} = await import(`${CORE}/settings.js`);
-const {call, daemonRunning} = await import(`${CORE}/dbus.js`);
-const {formatBytes, formatCores, formatDuration, formatPercent, sparkline} = await import(`${CORE}/format.js`);
-const {KIND_LABELS} = await import(`${CORE}/naming.js`);
 
 const VERSION = '2.0.0';
 let exitCode = 0;
@@ -110,8 +113,14 @@ async function snapshot(args) {
 }
 
 async function drill(args, query) {
-    if (useDaemon(args))
+    if (useDaemon(args)) {
+        // Per-process CPU needs two readings: ask again a moment later if this was the first.
+        const first = await call('Drill', [query], 's');
+        if (!first || !JSON.stringify(first.processes).includes('"cpu":null'))
+            return first;
+        await wait(700);
         return call('Drill', [query], 's');
+    }
     await snapshot(args);
     monitor.drill(query);
     await wait(700);
@@ -182,10 +191,9 @@ async function cmdTop(args) {
     }
     const interval = Math.max(1, Number(args.interval ?? settings.get_uint('refresh-interval')));
     print('\x1b[?25l');
-    GLib.unix_signal_add(GLib.PRIORITY_HIGH, 2, () => {
+    onUnixSignal(2, () => {
         print('\x1b[?25h');
         imports.system.exit(0);
-        return GLib.SOURCE_REMOVE;
     });
     for (;;) {
         const snap = await snapshot(args);
@@ -356,10 +364,7 @@ async function cmdWatch(args) {
     const snap = await call('Snapshot');
     for (const d of snap.detections ?? [])
         out(args.json ? JSON.stringify(d) : `${C.dim}(active)${C.off} ${d.sentence}`);
-    GLib.unix_signal_add(GLib.PRIORITY_HIGH, 2, () => {
-        imports.system.exit(0);
-        return GLib.SOURCE_REMOVE;
-    });
+    onUnixSignal(2, () => imports.system.exit(0));
     await new Promise(() => {});
 }
 
@@ -451,14 +456,13 @@ async function cmdExplain(args) {
         exitCode = 1;
         return;
     }
-    const {buildPayload, explain, readKey} = await import(`${CORE}/ai.js`);
     const question = args._.slice(1).join(' ');
     let payload;
     if (useDaemon(args)) {
         payload = await call('ExplainPreview', [question], 's');
     } else {
         const snap = await snapshot(args);
-        payload = buildPayload(snap, null, question);
+        payload = buildPayload(snap, null, question, settings);
     }
     if (!args.yes) {
         out(`${C.bold}This is exactly what will be sent to ${settings.get_string('ai-base-url')} (${settings.get_string('ai-model')}):${C.off}`);
@@ -577,13 +581,12 @@ if (!command) {
     err(`unknown command “${name}”. Try \`vigil help\`.`);
     imports.system.exit(2);
 }
-// GJS keeps its main loop running while this top-level await is pending.
-try {
-    await command(args);
-} catch (e) {
+const loop = new GLib.MainLoop(null, false);
+command(args).catch(e => {
     err(e.message ?? String(e));
     if (GLib.getenv('VIGIL_DEBUG'))
         printerr(e.stack);
     exitCode = 1;
-}
+}).finally(() => loop.quit());
+loop.run();
 imports.system.exit(exitCode);

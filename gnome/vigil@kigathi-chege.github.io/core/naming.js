@@ -1,12 +1,10 @@
 // Human names and icons for groups: from the app's .desktop entry when there is one.
 import Gio from 'gi://Gio';
+import GioUnix from 'gi://GioUnix?version=2.0';
 
-// GLib 2.80+ moved DesktopAppInfo to GioUnix; older GLib only has Gio.DesktopAppInfo.
-let DesktopAppInfo = null;
-try {
-    DesktopAppInfo = (await import('gi://GioUnix?version=2.0')).default.DesktopAppInfo ?? null;
-} catch {}
-DesktopAppInfo ??= Gio.DesktopAppInfo ?? null;
+// GLib 2.80 (GNOME 46) moved DesktopAppInfo to GioUnix. No top-level await anywhere in core/:
+// it would stop promises from running inside the CLI's and vigild's main loop.
+const DesktopAppInfo = GioUnix.DesktopAppInfo ?? Gio.DesktopAppInfo ?? null;
 
 const cache = new Map();
 
