@@ -1,9 +1,15 @@
 {
   "uuid": "vigil@kigathi-chege.github.io",
   "name": "Vigil",
-  "description": "System monitor in the top bar with process controls (pause, resume, end, kill), a verse of the day, and an optional desktop card. Works on Wayland.",
-  "shell-version": ["50"],
+  "description": "See what is using your machine: apps, containers, terminal tabs and services, with drill-down to processes, pressure-based status, alerts for long-running load and leaks, pause/resume/end controls, a verse of the day and an optional desktop card. Works on Wayland. Optional companion: the vigil command and the vigild background service.",
+  "shell-version": [
+    "46",
+    "47",
+    "48",
+    "49",
+    "50"
+  ],
   "settings-schema": "org.gnome.shell.extensions.vigil",
   "url": "https://github.com/kigathi-chege/vigil",
-  "version-name": "1.0"
+  "version-name": "2.0"
 }

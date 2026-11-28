@@ -15,6 +15,26 @@
     <value nick="offline" value="1"/>
   </enum>
 
+  <enum id="org.gnome.shell.extensions.vigil.color-by">
+    <value nick="pressure" value="0"/>
+    <value nick="usage" value="1"/>
+    <value nick="combined" value="2"/>
+  </enum>
+  <enum id="org.gnome.shell.extensions.vigil.menu-view">
+    <value nick="apps" value="0"/>
+    <value nick="processes" value="1"/>
+  </enum>
+  <enum id="org.gnome.shell.extensions.vigil.group-sort">
+    <value nick="auto" value="0"/>
+    <value nick="cpu" value="1"/>
+    <value nick="memory" value="2"/>
+    <value nick="swap" value="3"/>
+  </enum>
+  <enum id="org.gnome.shell.extensions.vigil.history-mode">
+    <value nick="session" value="0"/>
+    <value nick="disk" value="1"/>
+  </enum>
+
   <schema id="org.gnome.shell.extensions.vigil" path="/org/gnome/shell/extensions/vigil/">
     <key name="refresh-interval" type="u">
       <range min="1" max="30"/>
@@ -25,6 +45,38 @@
     <key name="panel-show-cpu" type="b"><default>true</default><summary>Show CPU usage in the top bar</summary></key>
     <key name="panel-show-memory" type="b"><default>true</default><summary>Show memory usage in the top bar</summary></key>
     <key name="panel-show-swap" type="b"><default>false</default><summary>Show swap usage in the top bar</summary></key>
+    <key name="color-by" enum="org.gnome.shell.extensions.vigil.color-by">
+      <default>'combined'</default>
+      <summary>Color the top bar by the worst of pressure, usage and alerts (combined), or by pressure or usage alone</summary>
+    </key>
+    <key name="alert-detections" type="b">
+      <default>true</default>
+      <summary>Warning alerts (long-running load, runaway process) turn the top bar amber</summary>
+    </key>
+    <key name="pressure-memory-warning" type="u">
+      <range min="1" max="100"/><default>10</default>
+      <summary>Warning when programs waited on memory this percent of the last minute</summary>
+    </key>
+    <key name="pressure-memory-danger" type="u">
+      <range min="1" max="100"/><default>30</default>
+      <summary>Danger when programs waited on memory this percent of the last minute</summary>
+    </key>
+    <key name="pressure-memory-full-danger" type="u">
+      <range min="1" max="100"/><default>5</default>
+      <summary>Danger when everything was stalled on memory this percent of the last minute</summary>
+    </key>
+    <key name="pressure-cpu-warning" type="u">
+      <range min="1" max="100"/><default>40</default>
+      <summary>Warning when programs waited for a CPU this percent of the last minute</summary>
+    </key>
+    <key name="swap-in-warning" type="u">
+      <range min="64" max="1048576"/><default>1024</default>
+      <summary>Warning when reading back from swap faster than this many KiB per second…</summary>
+    </key>
+    <key name="swap-in-seconds" type="u">
+      <range min="0" max="600"/><default>30</default>
+      <summary>…for at least this many seconds</summary>
+    </key>
     <key name="warning-level" type="u">
       <range min="10" max="100"/>
       <default>75</default>
@@ -41,6 +93,88 @@
     <key name="color-normal" type="s"><default>'rgba(38,162,105,0.85)'</default><summary>Top bar background when all is well</summary></key>
     <key name="color-warning" type="s"><default>'rgba(229,165,10,0.9)'</default><summary>Top bar background at the warning level</summary></key>
     <key name="color-danger" type="s"><default>'rgba(224,27,36,0.9)'</default><summary>Top bar background at the danger level</summary></key>
+
+    <key name="menu-view" enum="org.gnome.shell.extensions.vigil.menu-view">
+      <default>'apps'</default>
+      <summary>Open the menu on apps (grouped) or single processes</summary>
+    </key>
+    <key name="group-sort" enum="org.gnome.shell.extensions.vigil.group-sort">
+      <default>'auto'</default>
+      <summary>Sort apps by CPU, memory or swap; auto follows whatever is under pressure</summary>
+    </key>
+    <key name="menu-group-count" type="u">
+      <range min="3" max="30"/><default>10</default>
+      <summary>Apps listed in the menu before “Show all”</summary>
+    </key>
+    <key name="use-daemon" type="b">
+      <default>true</default>
+      <summary>Use vigild (the background service) when it is running, for history and alerts</summary>
+    </key>
+    <key name="container-socket" type="s">
+      <default>'auto'</default>
+      <summary>Docker or Podman API socket: auto, off, or a path</summary>
+    </key>
+
+    <key name="detect-sustained" type="b"><default>true</default><summary>Alert on sustained load</summary></key>
+    <key name="sustained-percent" type="u">
+      <range min="5" max="1000"/><default>25</default>
+      <summary>Sustained load: average CPU (100 = one core)…</summary>
+    </key>
+    <key name="sustained-minutes" type="u">
+      <range min="1" max="240"/><default>10</default>
+      <summary>…for at least this many minutes</summary>
+    </key>
+    <key name="detect-growth" type="b"><default>true</default><summary>Alert on steady memory growth</summary></key>
+    <key name="growth-mb" type="u">
+      <range min="50" max="65536"/><default>500</default>
+      <summary>Growth: at least this many MB…</summary>
+    </key>
+    <key name="growth-percent" type="u">
+      <range min="5" max="1000"/><default>30</default>
+      <summary>…and this many percent…</summary>
+    </key>
+    <key name="growth-minutes" type="u">
+      <range min="5" max="720"/><default>30</default>
+      <summary>…within this many minutes</summary>
+    </key>
+    <key name="detect-swap-holders" type="b"><default>true</default><summary>Under memory pressure, name what holds the most swap</summary></key>
+    <key name="detect-runaway" type="b"><default>true</default><summary>Alert on a single process using a whole core</summary></key>
+    <key name="runaway-percent" type="u">
+      <range min="50" max="1000"/><default>90</default>
+      <summary>Runaway: one process above this CPU…</summary>
+    </key>
+    <key name="runaway-minutes" type="u">
+      <range min="1" max="60"/><default>2</default>
+      <summary>…for at least this many minutes</summary>
+    </key>
+    <key name="detect-new-heavy" type="b"><default>true</default><summary>Alert when something new becomes one of the top three</summary></key>
+    <key name="ignored-groups" type="as">
+      <default>[]</default>
+      <summary>Groups never alerted on (stable identities such as app:firefox)</summary>
+    </key>
+    <key name="notifications" type="b"><default>true</default><summary>Send notifications for alerts</summary></key>
+    <key name="notify-interval-minutes" type="u">
+      <range min="1" max="1440"/><default>30</default>
+      <summary>At most one notification per group in this many minutes</summary>
+    </key>
+    <key name="quiet-hours" type="b"><default>false</default><summary>No notifications during quiet hours</summary></key>
+    <key name="quiet-start" type="u"><range min="0" max="23"/><default>22</default><summary>Quiet hours start (hour)</summary></key>
+    <key name="quiet-end" type="u"><range min="0" max="23"/><default>7</default><summary>Quiet hours end (hour)</summary></key>
+
+    <key name="history-mode" enum="org.gnome.shell.extensions.vigil.history-mode">
+      <default>'session'</default>
+      <summary>Keep history only for this session, or save it to disk</summary>
+    </key>
+    <key name="history-retention-days" type="u">
+      <range min="1" max="90"/><default>7</default>
+      <summary>Days of saved history to keep</summary>
+    </key>
+
+    <key name="labs-visible" type="b"><default>false</default><summary>Show the Labs page in Settings</summary></key>
+    <key name="ai-enabled" type="b"><default>false</default><summary>Offer AI explanations (sends a masked snapshot only when you press Explain)</summary></key>
+    <key name="ai-base-url" type="s"><default>''</default><summary>OpenAI-compatible base URL, e.g. http://localhost:11434/v1</summary></key>
+    <key name="ai-model" type="s"><default>''</default><summary>Model name</summary></key>
+    <key name="ai-keep" type="b"><default>false</default><summary>Keep AI explanations in saved history</summary></key>
 
     <key name="menu-process-count" type="u">
       <range min="3" max="20"/>
@@ -68,7 +202,7 @@
     <key name="desktop-process-count" type="u">
       <range min="0" max="10"/>
       <default>4</default>
-      <summary>Top processes on the desktop card</summary>
+      <summary>Top apps on the desktop card</summary>
     </key>
     <key name="desktop-show-verse" type="b"><default>true</default><summary>Show the verse on the desktop</summary></key>
 
