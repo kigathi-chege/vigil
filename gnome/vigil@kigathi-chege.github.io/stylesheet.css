@@ -25,7 +25,7 @@
 .wf-button-armed, .wf-button-armed:hover { background-color: #c01c28; color: white; }
 
 .wf-proc { spacing: 10px; padding-top: 4px; padding-bottom: 4px; }
-.wf-proc-text { width: 220px; }
+.wf-proc-text { width: 230px; }
 .wf-proc-name { font-weight: bold; }
 .wf-proc-cmd { font-size: 0.8em; color: #999; }
 .wf-proc-usage { width: 120px; text-align: right; font-feature-settings: "tnum"; color: #ccc; }
@@ -36,6 +36,30 @@
 .wf-verse .wf-verse-text { width: 520px; }
 .wf-verse-text { font-style: italic; line-height: 1.4; }
 .wf-verse-ref { color: #aaa; font-size: 0.9em; padding-top: 6px; }
+
+/* Apps view */
+.wf-scroll { max-height: 560px; }
+.wf-tree { spacing: 6px; }
+.wf-tree .wf-proc-usage { width: 200px; }
+.wf-expander { width: 18px; padding: 0; border-radius: 4px; color: #bbb; font-size: 0.9em; }
+.wf-expander:hover { background-color: rgba(255, 255, 255, 0.12); }
+.wf-row-icon { icon-size: 20px; }
+.wf-depth-1 .wf-row-icon, .wf-depth-2 .wf-row-icon, .wf-depth-3 .wf-row-icon, .wf-depth-4 .wf-row-icon { icon-size: 16px; }
+.wf-depth-1 .wf-proc-text, .wf-depth-2 .wf-proc-text, .wf-depth-3 .wf-proc-text, .wf-depth-4 .wf-proc-text { width: 210px; }
+.wf-depth-1 .wf-proc-name, .wf-depth-2 .wf-proc-name, .wf-depth-3 .wf-proc-name, .wf-depth-4 .wf-proc-name { font-weight: normal; }
+.wf-spark { width: 90px; color: rgba(120, 180, 255, 0.85); font-family: monospace; font-size: 0.8em; text-align: right; }
+.wf-revealed { background-color: rgba(53, 132, 228, 0.25); border-radius: 6px; }
+
+/* Status line and alerts */
+.wf-headline { font-weight: bold; padding: 2px 0; }
+.wf-headline-warning { color: #f6d32d; }
+.wf-headline-danger { color: #ff7b63; }
+.wf-alert { spacing: 8px; padding-top: 6px; padding-bottom: 6px; }
+.wf-alert-icon { icon-size: 16px; }
+.wf-alert-warning .wf-alert-icon { color: #f6d32d; }
+.wf-alert-text { width: 470px; }
+.wf-message { color: #9fd3ff; font-size: 0.9em; }
+.wf-footer { color: #888; font-size: 0.85em; }
 
 /* Desktop card: the Conky look */
 .wf-desktop { spacing: 15px; width: 400px; }
@@ -51,5 +75,14 @@
 .wf-subtitle { color: rgba(204, 204, 204, 0.8); padding-top: 10px; padding-bottom: 2px; }
 .wf-row { spacing: 12px; font-family: "DejaVu Sans Mono", monospace; font-size: 0.9em; }
 .wf-key { color: rgba(204, 204, 204, 0.8); }
+.wf-desk-icon { icon-size: 16px; padding-right: 2px; }
 .wf-value { font-feature-settings: "tnum"; }
 .wf-card .wf-verse-text { font-size: 1.05em; }
+
+/* Explain dialog (Labs) */
+.wf-explain { width: 720px; }
+.wf-explain-title { font-weight: bold; font-size: 1.2em; padding-bottom: 6px; }
+.wf-explain-intro { color: #ccc; padding-bottom: 8px; }
+.wf-explain-question { margin-bottom: 8px; }
+.wf-explain-scroll { max-height: 420px; min-height: 200px; }
+.wf-explain-body { font-family: monospace; font-size: 0.85em; }

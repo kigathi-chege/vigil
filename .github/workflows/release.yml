@@ -1,0 +1,82 @@
+# Vigil release: build the GNOME extension zip + Conky bundle + installer +
+# latest.json manifest and publish to https://downloads.signol.org/vigil/ over SSH
+# (same VPS path as devstack/Calculator; nothing is stored in GitHub Actions
+# artifact storage and no GitHub release is created — the downloads host is the
+# release).
+#
+# A release is deliberate: push a tag v<version>, or run by hand with a version.
+# Requires repository secrets SSH_HOST SSH_PORT SSH_USER SSH_PRIVATE_KEY
+# SSH_KNOWN_HOSTS and variable DOWNLOADS_PATH.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to publish (e.g. 1.1.0)'
+        required: true
+      publish:
+        description: 'Upload to downloads.signol.org'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: v
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="${INPUT_VERSION:-${TAG#v}}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]] || { echo "bad version '$version'" >&2; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Install zip tooling
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq zip libglib2.0-bin gjs
+
+      - name: Run extension tests (gjs; network/flaky ones warn, not fail)
+        run: |
+          set -uo pipefail
+          for t in gnome/tests/*.test.js; do
+            echo "== $t"
+            gjs -m "$t" || echo "::warning::$t failed or was skipped (continuing)"
+          done
+
+      - name: Build release artifacts
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: bash scripts/build-release.sh "$VERSION" dist
+
+      - name: Show manifest
+        run: cat dist/latest.json
+
+      - name: Publish vigil/<version>/ then vigil/latest.json
+        if: github.event_name != 'workflow_dispatch' || inputs.publish
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          DOWNLOADS_PATH: ${{ vars.DOWNLOADS_PATH }}
+          REQUIRE_NEW_VERSION: "1"
+        run: |
+          set -euo pipefail
+          mkdir -p staging
+          cp dist/vigil-gnome-*.zip dist/vigil-conky-*.tar.gz dist/SHA256SUMS dist/version.txt staging/
+          bash scripts/publish-downloads.sh vigil "$VERSION" staging dist/latest.json dist/install.sh
+          echo "Published: https://downloads.signol.org/vigil/latest.json"

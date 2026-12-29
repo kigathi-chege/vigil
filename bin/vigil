@@ -1,0 +1,4 @@
+#!/bin/sh
+# Runs the vigil CLI with GJS, which ships with GNOME. Works from the repo or an installed copy.
+here="$(dirname "$(readlink -f "$0")")"
+exec gjs -m "$here/../cli/vigil.js" "$@"
