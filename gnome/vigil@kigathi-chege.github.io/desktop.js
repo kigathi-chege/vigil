@@ -60,7 +60,7 @@ function isDesktopWindow(w) {
         type = w.window_type;
     if (type === Meta.WindowType.DESKTOP)
         return true;
-    const title = typeof w.get_title === 'function' ? w.get_title() : (w.title ?? '');
+    const title = (typeof w.get_title === 'function' ? w.get_title() : (w.title ?? '')) ?? '';
     const m = title.match(/@![^;]*;([^@]*)/);
     return !!m && m[1].includes('B');
 }
@@ -102,7 +102,13 @@ class DesktopWidget extends St.BoxLayout {
             can_focus: false,
         });
         handle.connect('button-press-event', (_a, event) => this._startDrag('resize', event));
-        this.add_child(handle);
+        const grip = new St.Bin({
+            style_class: 'wf-resize-grip',
+            child: handle,
+            x_align: Clutter.ActorAlign.END,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        this.add_child(grip);
 
         this.connect('button-press-event', (_a, event) => {
             if (event.get_button() === Clutter.BUTTON_PRIMARY)

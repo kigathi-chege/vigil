@@ -295,7 +295,7 @@ export default class VigilPreferences extends ExtensionPreferences {
             spinRow(s, 'desktop-process-count', 'Top apps', 0, 10),
             switchRow(s, 'desktop-show-verse', 'Verse of the day'),
             resetDesktop,
-        ], 'Drag the card to move it and use the corner handle to resize. It stays above desktop icons and below app windows; icons already underneath can still be covered. Corner and margin apply until you move or resize it.'));
+        ], 'Drag the card to move it and use the bottom-right grip to resize. It stays above desktop icons and below app windows; icons already underneath can still be covered. Corner and margin apply until you move or resize it.'));
         window.add(desktop);
 
         // ---- Verse ----
