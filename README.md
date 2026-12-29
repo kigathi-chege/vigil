@@ -30,7 +30,7 @@ cd vigil
 - `./gnome/install.sh --pack` builds a zip for `gnome-extensions install` or extensions.gnome.org.
 - `./gnome/install.sh --remove` uninstalls.
 
-Needs GNOME Shell 50 (Ubuntu 26.04). Nothing else to install.
+Needs GNOME Shell 46 or 50 (Ubuntu 24.04+). Nothing else to install.
 
 ### Tests
 

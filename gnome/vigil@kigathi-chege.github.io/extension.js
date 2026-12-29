@@ -8,6 +8,7 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+import * as Config from 'resource:///org/gnome/shell/misc/config.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
@@ -37,6 +38,11 @@ function readableTextOn(css) {
     return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.35 ? '#1a1a1a' : '#ffffff';
 }
 
+// GNOME 46's St.BoxLayout takes `vertical`; GNOME 47+ takes `orientation`.
+const BOX_VERTICAL = parseInt(Config.PACKAGE_VERSION, 10) >= 47
+    ? {orientation: Clutter.Orientation.VERTICAL}
+    : {vertical: true};
+
 function button(text, style = 'wf-button') {
     return new St.Button({label: text, style_class: style, can_focus: true, y_align: Clutter.ActorAlign.CENTER});
 }
@@ -51,7 +57,7 @@ class ProcessRow extends PopupMenu.PopupBaseMenuItem {
         this._indicator = indicator;
         this._timeouts = new Set();
 
-        const text = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, x_expand: true, style_class: 'wf-proc-text'});
+        const text = new St.BoxLayout({...BOX_VERTICAL, x_expand: true, style_class: 'wf-proc-text'});
         this._name = new St.Label({text: proc.name, style_class: 'wf-proc-name'});
         const cmd = commandLine(proc.pid).replace(/^\S*\//, '');
         this._cmd = new St.Label({text: cmd || proc.name, style_class: 'wf-proc-cmd'});
@@ -197,7 +203,7 @@ class Indicator extends PanelMenu.Button {
         this._verseSeparator = new PopupMenu.PopupSeparatorMenuItem();
         this.menu.addMenuItem(this._verseSeparator);
         this._verseItem = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false, style_class: 'wf-verse'});
-        const verseBox = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, x_expand: true});
+        const verseBox = new St.BoxLayout({...BOX_VERTICAL, x_expand: true});
         this._verseText = new St.Label({style_class: 'wf-verse-text'});
         this._verseText.clutter_text.line_wrap = true;
         this._verseText.clutter_text.line_wrap_mode = Pango.WrapMode.WORD_CHAR;
