@@ -83,6 +83,10 @@ function group(title, rows, description = '') {
     return g;
 }
 
+function doc(title, text) {
+    return new Adw.ActionRow({title, subtitle: text});
+}
+
 function flatButton(label, onClick, classes = []) {
     const b = new Gtk.Button({label, valign: Gtk.Align.CENTER, css_classes: classes});
     b.connect('clicked', onClick);
@@ -279,11 +283,6 @@ export default class VigilPreferences extends ExtensionPreferences {
 
         // ---- Desktop ----
         const desktop = new Adw.PreferencesPage({title: 'Desktop', icon_name: 'user-desktop-symbolic'});
-        const resetDesktop = new Adw.ButtonRow({
-            title: 'Reset position',
-            subtitle: 'Back to the corner and margin above',
-        });
-        resetDesktop.connect('clicked', () => s.set_string('desktop-geometry', ''));
         desktop.add(group('Desktop card', [
             switchRow(s, 'desktop-widget', 'Show on the desktop'),
             comboRow(s, 'desktop-corner', 'Corner',
@@ -294,8 +293,7 @@ export default class VigilPreferences extends ExtensionPreferences {
             switchRow(s, 'desktop-show-system', 'System information'),
             spinRow(s, 'desktop-process-count', 'Top apps', 0, 10),
             switchRow(s, 'desktop-show-verse', 'Verse of the day'),
-            resetDesktop,
-        ], 'Drag the card to move it and use the bottom-right grip to resize. It stays above desktop icons and below app windows; icons already underneath can still be covered. Corner and margin apply until you move or resize it.'));
+        ], 'Drawn behind all windows on the primary monitor.'));
         window.add(desktop);
 
         // ---- Verse ----
@@ -305,6 +303,35 @@ export default class VigilPreferences extends ExtensionPreferences {
                 ['OurManna (online, falls back to bundled)', 'Bundled KJV verses only']),
         ], 'Fetched once a day and cached in ~/.cache/vigil.'));
         window.add(verse);
+
+        // ---- Guide ----
+        const guide = new Adw.PreferencesPage({title: 'Guide', icon_name: 'help-about-symbolic'});
+        guide.add(group('What Vigil does', [
+            doc('Apps view', 'One row per app, container, terminal tab or service with icon, CPU, memory, swap and a sparkline. Compose projects group their containers.'),
+            doc('Drill down', 'Open a row to see containers, terminal commands or the process tree. Other users’ processes are read-only.'),
+            doc('Actions', 'Pause/resume apps and terminal tabs, end or kill them, stop or restart containers. Desktop essentials and system services are never offered actions.'),
+            doc('Alerts', 'Long-running load, memory growth, full-core processes, swap holders and new heavy hitters, shown in the menu and as notifications.'),
+            doc('Processes view', 'The original per-process list is still available from the menu.'),
+            doc('History', 'With vigild installed, Vigil keeps history and detections on disk; without it, alerts use only the last 2 hours.'),
+            doc('Desktop card', 'A static background card with top apps and the verse of the day. It is not interactive.'),
+            doc('Verse', 'A daily verse from OurManna online, or bundled KJV verses offline.'),
+        ], 'Vigil reads /proc, /sys/fs/cgroup, .desktop files and optionally the Docker/Podman socket.'));
+        guide.add(group('Top bar menu', [
+            doc('Status pill', 'Shows the worst of pressure, usage and alerts; click it to open the menu.'),
+            doc('Switch views', 'Toggle between Apps and Processes, pick sorting, expand rows and use row actions.'),
+            doc('Settings', 'Opens this window. Labs stays hidden until enabled under Advanced.'),
+        ], 'The menu is the main control surface; most actions ask for a second click unless disabled.'));
+        guide.add(group('Command line and service', [
+            doc('vigil', '`vigil` is `vigil top`; `vigil why` explains current pressure/alerts; `vigil tree NAME` shows a group’s processes.'),
+            doc('vigild', 'Optional user service over D-Bus that provides history and detections. Install with `./install.sh --daemon`.'),
+            doc('Completions', 'Bash and zsh completions are installed with the CLI.'),
+        ], 'See README.md and docs/PLAN.md for the full design.'));
+        guide.add(group('Privacy and safety', [
+            doc('No background sends', 'AI explanations are off by default and only send a masked snapshot after you press Explain and accept the preview.'),
+            doc('Redaction', 'Passwords, tokens and keys are masked before anything is shown or sent.'),
+            doc('Permissions', 'Actions use cgroup freezer/process control for your own session; root or other users’ processes are not offered actions.'),
+        ], 'Environment variables and files are not read for AI; alerts never trigger it.'));
+        window.add(guide);
 
         // ---- Advanced, and Labs (hidden until asked for) ----
         const advanced = new Adw.PreferencesPage({title: 'Advanced', icon_name: 'preferences-other-symbolic'});

@@ -63,10 +63,6 @@
 
 /* Desktop card: the Conky look */
 .wf-desktop { spacing: 15px; width: 400px; }
-.wf-desktop:active { box-shadow: 0 0 0 2px rgba(128, 200, 255, 0.35); }
-.wf-resize-grip { height: 18px; }
-.wf-resize-grip:hover .wf-resize-handle { icon-size: 18px; }
-.wf-resize-handle { icon-size: 14px; padding: 0; }
 .wf-card {
   background-color: rgba(0, 0, 0, 0.8);
   border: 1px solid rgba(255, 255, 255, 0.2);
