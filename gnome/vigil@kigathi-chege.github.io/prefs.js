@@ -279,6 +279,11 @@ export default class VigilPreferences extends ExtensionPreferences {
 
         // ---- Desktop ----
         const desktop = new Adw.PreferencesPage({title: 'Desktop', icon_name: 'user-desktop-symbolic'});
+        const resetDesktop = new Adw.ButtonRow({
+            title: 'Reset position',
+            subtitle: 'Back to the corner and margin above',
+        });
+        resetDesktop.connect('clicked', () => s.set_string('desktop-geometry', ''));
         desktop.add(group('Desktop card', [
             switchRow(s, 'desktop-widget', 'Show on the desktop'),
             comboRow(s, 'desktop-corner', 'Corner',
@@ -289,7 +294,8 @@ export default class VigilPreferences extends ExtensionPreferences {
             switchRow(s, 'desktop-show-system', 'System information'),
             spinRow(s, 'desktop-process-count', 'Top apps', 0, 10),
             switchRow(s, 'desktop-show-verse', 'Verse of the day'),
-        ], 'Drawn behind all windows on the primary monitor.'));
+            resetDesktop,
+        ], 'Drag the card to move it and use the corner handle to resize. It stays above desktop icons and below app windows; icons already underneath can still be covered. Corner and margin apply until you move or resize it.'));
         window.add(desktop);
 
         // ---- Verse ----

@@ -1,14 +1,21 @@
 // The desktop card: the Conky look (rounded translucent cards), drawn by GNOME Shell itself,
-// so it works on Wayland. It sits in the background layer, below every window.
+// so it works on Wayland. It sits in the window group just above DING's desktop windows and
+// below app windows, so it can be dragged and resized without being covered by icons or apps.
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GObject from 'gi://GObject';
+import Meta from 'gi://Meta';
 import Pango from 'gi://Pango';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {formatBytes, formatPercent, formatUptime} from './core/format.js';
 import {KIND_ICONS} from './core/naming.js';
+
+const MIN_WIDTH = 220;
+const MIN_HEIGHT = 140;
+const MAX_WIDTH = 1600;
+const MAX_HEIGHT = 1200;
 
 function label(text, style) {
     const l = new St.Label({text, style_class: style});
@@ -43,12 +50,38 @@ function vertical(box) {
     return box;
 }
 
+function isDesktopWindow(w) {
+    let type = null;
+    if (typeof w.get_window_type === 'function')
+        type = w.get_window_type();
+    else if (w.windowType !== undefined)
+        type = w.windowType;
+    else if (w.window_type !== undefined)
+        type = w.window_type;
+    if (type === Meta.WindowType.DESKTOP)
+        return true;
+    const title = typeof w.get_title === 'function' ? w.get_title() : (w.title ?? '');
+    const m = title.match(/@![^;]*;([^@]*)/);
+    return !!m && m[1].includes('B');
+}
+
+function actorWindow(actor) {
+    if (typeof actor.get_meta_window === 'function')
+        return actor.get_meta_window();
+    return actor.metaWindow ?? actor.window ?? actor._window ?? null;
+}
+
 export const DesktopWidget = GObject.registerClass(
 class DesktopWidget extends St.BoxLayout {
     _init(settings) {
-        super._init({style_class: 'wf-desktop', reactive: false});
+        super._init({style_class: 'wf-desktop', reactive: true});
         vertical(this);
         this._settings = settings;
+        this._drag = null;
+        this._saved = null;
+        this._stageMotionId = 0;
+        this._stageReleaseId = 0;
+        this._grabBrokenId = 0;
 
         this._system = vertical(new St.BoxLayout({style_class: 'wf-card'}));
         this._verse = vertical(new St.BoxLayout({style_class: 'wf-card'}));
@@ -62,16 +95,36 @@ class DesktopWidget extends St.BoxLayout {
         this.add_child(this._system);
         this.add_child(this._verse);
 
-        Main.layoutManager._backgroundGroup.add_child(this);
-        this._monitorsId = Main.layoutManager.connect('monitors-changed', () => this._place());
+        const handle = new St.Icon({
+            icon_name: 'go-bottom-right-symbolic',
+            style_class: 'wf-resize-handle',
+            reactive: true,
+            can_focus: false,
+        });
+        handle.connect('button-press-event', (_a, event) => this._startDrag('resize', event));
+        this.add_child(handle);
+
+        this.connect('button-press-event', (_a, event) => {
+            if (event.get_button() === Clutter.BUTTON_PRIMARY)
+                this._startDrag('move', event);
+        });
+
+        global.window_group.add_child(this);
+        this._restack();
+        this._restackId = global.display.connect('restacked', () => this._restack());
+        this._monitorsId = Main.layoutManager.connect('monitors-changed', () => {
+            this._restack();
+            this._place();
+        });
         this._workareaId = global.display.connect('workareas-changed', () => this._place());
         this._settingsId = settings.connect('changed', (_s, key) => {
+            if (key === 'desktop-geometry')
+                this._saved = null;
             if (key.startsWith('desktop-'))
                 this._place();
         });
     }
 
-    // `s` is a snapshot's system part; `groups` the top apps, containers and tabs.
     updateSystem(s, groups) {
         this._system.visible = this._settings.get_boolean('desktop-show-system');
         if (!this._system.visible)
@@ -105,11 +158,147 @@ class DesktopWidget extends St.BoxLayout {
         this._place();
     }
 
+    _restack() {
+        if (!this.visible || !global.window_group.contains(this))
+            return;
+        const children = global.window_group.get_children();
+        let firstNormal = null;
+        let lastDesktop = null;
+        for (const c of children) {
+            if (c === this || !(c instanceof Meta.WindowActor))
+                continue;
+            const w = actorWindow(c);
+            if (!w)
+                continue;
+            if (isDesktopWindow(w))
+                lastDesktop = c;
+            else if (!firstNormal)
+                firstNormal = c;
+        }
+        if (firstNormal)
+            global.window_group.set_child_below_sibling(this, firstNormal);
+        else if (lastDesktop)
+            global.window_group.set_child_above_sibling(this, lastDesktop);
+    }
+
+    _areaForPoint(x, y) {
+        try {
+            const idx = global.display.get_monitor_index_for_point(x, y);
+            return Main.layoutManager.getWorkAreaForMonitor(idx);
+        } catch {
+            return Main.layoutManager.getWorkAreaForMonitor(Main.layoutManager.primaryIndex);
+        }
+    }
+
+    _clampToArea(area) {
+        const w = Math.min(this.width, area.width);
+        const h = Math.min(this.height, area.height);
+        const x = Math.max(area.x, Math.min(area.x + area.width - w, this.x));
+        const y = Math.max(area.y, Math.min(area.y + area.height - h, this.y));
+        this.set_position(Math.round(x), Math.round(y));
+    }
+
+    _startDrag(kind, event) {
+        if (event.get_button() !== Clutter.BUTTON_PRIMARY)
+            return Clutter.EVENT_PROPAGATE;
+        if (this._drag)
+            return Clutter.EVENT_STOP;
+        const [x, y] = event.get_coords();
+        this._drag = {
+            kind,
+            x0: x,
+            y0: y,
+            px: this.x,
+            py: this.y,
+            w: this.width,
+            h: this.height,
+        };
+        this.add_style_class_name('wf-active');
+        const stage = global.get_stage();
+        this._stageMotionId = stage.connect('motion-event', (_a, ev) => this._onDragMotion(ev));
+        this._stageReleaseId = stage.connect('button-release-event', (_a, ev) => this._onDragRelease(ev));
+        this._grabBrokenId = global.display.connect('grab-broken', () => this._endDrag());
+        return Clutter.EVENT_STOP;
+    }
+
+    _onDragMotion(event) {
+        if (!this._drag)
+            return Clutter.EVENT_PROPAGATE;
+        const [x, y] = event.get_coords();
+        const [sx, sy] = global.get_stage().get_pointer();
+        const area = this._areaForPoint(sx, sy);
+        if (this._drag.kind === 'move') {
+            const nx = Math.max(area.x, Math.min(area.x + area.width - this.width, this._drag.px + (x - this._drag.x0)));
+            const ny = Math.max(area.y, Math.min(area.y + area.height - this.height, this._drag.py + (y - this._drag.y0)));
+            this.set_position(Math.round(nx), Math.round(ny));
+        } else {
+            const w = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, this._drag.w + (x - this._drag.x0)));
+            const h = Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, this._drag.h + (y - this._drag.y0)));
+            this.set_size(Math.round(w), Math.round(h));
+            this._clampToArea(area);
+        }
+        return Clutter.EVENT_STOP;
+    }
+
+    _onDragRelease(event) {
+        if (!this._drag)
+            return Clutter.EVENT_PROPAGATE;
+        this._endDrag();
+        return Clutter.EVENT_STOP;
+    }
+
+    _endDrag() {
+        if (!this._drag)
+            return;
+        this._drag = null;
+        this.remove_style_class_name('wf-active');
+        this._saveGeometry();
+        const stage = global.get_stage();
+        if (this._stageMotionId)
+            stage.disconnect(this._stageMotionId);
+        if (this._stageReleaseId)
+            stage.disconnect(this._stageReleaseId);
+        if (this._grabBrokenId)
+            global.display.disconnect(this._grabBrokenId);
+        this._stageMotionId = this._stageReleaseId = this._grabBrokenId = 0;
+    }
+
+    _saveGeometry() {
+        const json = JSON.stringify({x: Math.round(this.x), y: Math.round(this.y), w: Math.round(this.width), h: Math.round(this.height)});
+        this._settings.set_string('desktop-geometry', json);
+    }
+
+    _savedGeometry() {
+        if (this._saved)
+            return this._saved;
+        const raw = this._settings.get_string('desktop-geometry');
+        if (!raw)
+            return null;
+        try {
+            const o = JSON.parse(raw);
+            if (typeof o.x === 'number' && typeof o.y === 'number' && typeof o.w === 'number' && typeof o.h === 'number')
+                this._saved = o;
+        } catch {}
+        return this._saved;
+    }
+
     _place() {
+        if (this._drag)
+            return;
         const monitor = Main.layoutManager.primaryIndex;
         if (monitor < 0)
             return;
         const area = Main.layoutManager.getWorkAreaForMonitor(monitor);
+        const saved = this._savedGeometry();
+        if (saved) {
+            const w = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, saved.w));
+            const h = Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, saved.h));
+            const x = Math.max(area.x, Math.min(area.x + area.width - w, saved.x));
+            const y = Math.max(area.y, Math.min(area.y + area.height - h, saved.y));
+            this.set_size(Math.round(w), Math.round(h));
+            this.set_position(Math.round(x), Math.round(y));
+            return;
+        }
         const corner = this._settings.get_string('desktop-corner');
         const mx = this._settings.get_int('desktop-margin-x');
         const my = this._settings.get_int('desktop-margin-y');
@@ -122,6 +311,8 @@ class DesktopWidget extends St.BoxLayout {
     }
 
     destroy() {
+        this._endDrag();
+        global.display.disconnect(this._restackId);
         Main.layoutManager.disconnect(this._monitorsId);
         global.display.disconnect(this._workareaId);
         this._settings.disconnect(this._settingsId);

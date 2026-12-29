@@ -17,7 +17,7 @@ Vigil shows what is using your machine **by the things you recognise**: apps, co
 - **Actions:** pause or resume a whole app or terminal tab (with the kernel’s cgroup freezer), end or kill it, stop or restart a container. Single processes keep Pause, End and Kill. Desktop essentials, system services and other users’ processes are never offered actions. Everything asks for a second click unless you turn that off.
 - **Alerts:** long-running load, steady memory growth, a process on a full core, what holds the swap under pressure, and something new that is already among the heaviest. Each is one plain sentence, in the menu and as a notification (at most one per app every 30 minutes, with quiet hours). “Ignore” silences an app for good.
 - **Processes view:** the original per-process list, still there.
-- **Desktop card** with the top apps and their icons, and the **verse of the day**, as before.
+- **Desktop card** with the top apps and their icons, and the **verse of the day**. It’s a real widget now: drag it to move, use the bottom-right handle to resize, and it stays above desktop icons but below app windows. Position and size are remembered; “Reset position” in Settings → Desktop puts it back to the corner.
 
 ![Drill-down into a terminal tab](docs/gnome-drilldown.png)
 

@@ -205,6 +205,7 @@
       <summary>Top apps on the desktop card</summary>
     </key>
     <key name="desktop-show-verse" type="b"><default>true</default><summary>Show the verse on the desktop</summary></key>
+    <key name="desktop-geometry" type="s"><default>''</default><summary>Saved desktop card position and size as JSON</summary></key>
 
     <key name="verse-source" enum="org.gnome.shell.extensions.vigil.verse-source">
       <default>'online'</default>
