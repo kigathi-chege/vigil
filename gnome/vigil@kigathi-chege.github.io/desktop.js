@@ -4,9 +4,15 @@ import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
 import Pango from 'gi://Pango';
 import St from 'gi://St';
+import * as Config from 'resource:///org/gnome/shell/misc/config.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {formatBytes, formatUptime} from './stats.js';
+
+// GNOME 46's St.BoxLayout takes `vertical`; GNOME 47+ takes `orientation`.
+const BOX_VERTICAL = parseInt(Config.PACKAGE_VERSION, 10) >= 47
+    ? {orientation: Clutter.Orientation.VERTICAL}
+    : {vertical: true};
 
 function label(text, style) {
     const l = new St.Label({text, style_class: style});
@@ -27,11 +33,11 @@ function row(name, value) {
 export const DesktopWidget = GObject.registerClass(
 class DesktopWidget extends St.BoxLayout {
     _init(settings) {
-        super._init({orientation: Clutter.Orientation.VERTICAL, style_class: 'wf-desktop', reactive: false});
+        super._init({...BOX_VERTICAL, style_class: 'wf-desktop', reactive: false});
         this._settings = settings;
 
-        this._system = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, style_class: 'wf-card'});
-        this._verse = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, style_class: 'wf-card'});
+        this._system = new St.BoxLayout({...BOX_VERTICAL, style_class: 'wf-card'});
+        this._verse = new St.BoxLayout({...BOX_VERTICAL, style_class: 'wf-card'});
         this._verseText = new St.Label({style_class: 'wf-verse-text'});
         this._verseText.clutter_text.line_wrap = true;
         this._verseText.clutter_text.line_wrap_mode = Pango.WrapMode.WORD_CHAR;
